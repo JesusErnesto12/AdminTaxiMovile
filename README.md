@@ -1,35 +1,53 @@
-This is a Kotlin Multiplatform project targeting Android, iOS, Desktop (JVM).
+# AdminTaxi · Radio Taxi Base 50
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+Equipo: **Fabricio, Jesús y Roberto**
 
-* [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./shared/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./shared/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
-    folder is the appropriate location.
+Proyecto **Kotlin Multiplatform (KMP)** con **Compose Multiplatform**. Un solo código, en `shared/src/commonMain`, se ejecuta en:
 
-### Running the apps
+| Plataforma | Cómo se genera |
+|---|---|
+| Android | módulo `androidApp` |
+| iOS | carpeta `iosApp` (Xcode) |
+| Escritorio (JVM) | módulo `desktopApp` |
+| **Web (WebAssembly)** | target `wasmJs` → `composeApp.js` + archivo **`.wasm`**, servido con **nginx** |
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+## Estructura
 
-- Android app: `./gradlew :androidApp:assembleDebug`
-- Desktop app:
-  - Hot reload: `./gradlew :desktopApp:hotRun --auto`
-  - Standard run: `./gradlew :desktopApp:run`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+```
+shared/src/commonMain/   ← TODA la programación: pantallas (ui), red (network), modelos, almacenamiento
+shared/src/androidMain/  ← solo lo propio de Android (GPS, notificaciones)
+shared/src/iosMain/      ← solo lo propio de iOS
+shared/src/jvmMain/      ← solo lo propio de escritorio
+shared/src/wasmJsMain/   ← solo el arranque web (main.kt, index.html)
+```
 
-### Running tests
+Las plataformas solo implementan las funciones `expect/actual` (por ejemplo `PlatformServices`); la lógica está en `commonMain`.
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+## Archivos de configuración
 
-- Android tests: `./gradlew :shared:testAndroidHostTest`
-- Desktop tests: `./gradlew :shared:jvmTest`
-- iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
+| Archivo | Para qué sirve |
+|---|---|
+| `settings.gradle.kts` | Define el proyecto y sus módulos (`shared`, `androidApp`, `desktopApp`) |
+| `shared/build.gradle.kts` | Targets de KMP (Android, iOS, JVM, **wasmJs**) y dependencias (Compose, Ktor) |
+| `gradle/libs.versions.toml` | Versiones de las librerías |
+| `deploy/nginx/default.conf.template` | Configuración de **nginx** (puerto, caché, gzip, rutas) |
+| `deploy/nginx/mime.types` | Tipos **MIME**; incluye `application/wasm` para que el navegador ejecute el `.wasm` |
+| `Dockerfile` | Imagen `nginx:alpine` que publica la web en Render |
+| `publicar-web.ps1` | Compila la web a WASM y la copia a `deploy/html` |
 
----
+## Ejecutar
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+- Android: `.\gradlew :androidApp:assembleDebug` (o Run en Android Studio)
+- Escritorio: `.\gradlew :desktopApp:run`
+- Web local: `.\gradlew :shared:wasmJsBrowserDevelopmentRun`
+
+## Publicar la web
+
+```powershell
+powershell -ExecutionPolicy Bypass -File publicar-web.ps1
+git add -A
+git commit -m "Actualiza web"
+git push
+```
+
+Render (Web Service con Docker) detecta el `Dockerfile`, construye la imagen de nginx y publica la web.

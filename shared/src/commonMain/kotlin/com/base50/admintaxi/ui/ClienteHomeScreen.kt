@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.base50.admintaxi.models.ServicioActivo
 import com.base50.admintaxi.network.TaxiApiService
 import com.base50.admintaxi.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -40,7 +41,13 @@ fun ClienteHomeScreen(
         }
     }
 
-    LaunchedEffect(Unit) { consultar() }
+    // Actualización automática cada 5 s: los cambios hechos en la web o en el celular se ven en ambos lados
+    LaunchedEffect(Unit) {
+        while (true) {
+            consultar()
+            delay(5_000)
+        }
+    }
 
     Column(
         modifier = Modifier

@@ -23,6 +23,7 @@ import com.base50.admintaxi.platform.PlatformServices
 import com.base50.admintaxi.storage.AccionPendiente
 import com.base50.admintaxi.storage.OfflineQueue
 import com.base50.admintaxi.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -128,7 +129,13 @@ fun ChoferHomeScreen(
         }
     }
 
-    LaunchedEffect(Unit) { sincronizarYRecargar() }
+    // Actualización automática cada 5 s: los cambios hechos en la web o en el celular se ven en ambos lados
+    LaunchedEffect(Unit) {
+        while (true) {
+            sincronizarYRecargar()
+            delay(5_000)
+        }
+    }
 
     Column(
         modifier = Modifier

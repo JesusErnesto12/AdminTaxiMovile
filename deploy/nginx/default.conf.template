@@ -1,0 +1,34 @@
+# Configuración de nginx para servir la web de AdminTaxi (Kotlin/Wasm).
+# ${PORT} lo reemplaza la imagen oficial de nginx al arrancar (Render asigna el puerto).
+server {
+    listen       ${PORT};
+    server_name  _;
+
+    root   /usr/share/nginx/html;
+    index  index.html;
+
+    # Tipos MIME propios (incluye application/wasm)
+    include      /etc/nginx/admintaxi-mime.types;
+    default_type application/octet-stream;
+
+    # Compresión para que el .wasm y el .js carguen más rápido
+    gzip            on;
+    gzip_types      application/wasm application/javascript text/css application/json image/svg+xml;
+    gzip_min_length 1024;
+
+    # El index.html no se guarda en caché para que siempre se vea la última versión
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
+    # Archivos .wasm y .js: se pueden guardar en caché
+    location ~* \.(wasm|js|mjs)$ {
+        add_header Cache-Control "public, max-age=3600";
+        try_files $uri =404;
+    }
+
+    # Cualquier otra ruta regresa a la app (SPA)
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

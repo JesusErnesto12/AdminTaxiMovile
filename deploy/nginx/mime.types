@@ -1,0 +1,19 @@
+# Tipos MIME que nginx envía al navegador para cada extensión.
+# El más importante es application/wasm: sin él el navegador no ejecuta composeApp.wasm.
+types {
+    text/html                   html htm;
+    text/css                    css;
+    application/javascript      js mjs;
+    application/json            json map;
+    application/wasm            wasm;
+    image/svg+xml               svg svgz;
+    image/png                   png;
+    image/jpeg                  jpeg jpg;
+    image/x-icon                ico;
+    font/ttf                    ttf;
+    font/otf                    otf;
+    font/woff                   woff;
+    font/woff2                  woff2;
+    application/xml             xml;
+    text/plain                  txt;
+}

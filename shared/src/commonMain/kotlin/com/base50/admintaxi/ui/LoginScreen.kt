@@ -34,8 +34,9 @@ fun LoginScreen(api: TaxiApiService, onLoginSuccess: (LoginResponse) -> Unit) {
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = WebTarjetaFondo),
             border = BorderStroke(1.dp, WebBordeSutil)
@@ -70,12 +71,27 @@ fun LoginScreen(api: TaxiApiService, onLoginSuccess: (LoginResponse) -> Unit) {
                     letterSpacing = 1.sp
                 )
                 Text(
+                    text = "Fabricio.",
+                    fontSize = 15.sp,
+                    color = WebTextoBlanco
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
                     text = "Radio Taxi Base 50 · Tulancingo, Hgo.",
                     fontSize = 12.sp,
                     color = WebTextoGris
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = "Jesús.",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = WebAmarillo,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Campo USUARIO con etiqueta fija superior (E3)
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -189,5 +205,22 @@ fun LoginScreen(api: TaxiApiService, onLoginSuccess: (LoginResponse) -> Unit) {
                 }
             }
         }
+
+        // Pie de página con el tercer integrante (igual que en AquaGo)
+        Spacer(modifier = Modifier.height(24.dp))
+        Text(
+            text = "Radio Taxi Base 50 · Tulancingo, Hgo.",
+            fontSize = 11.sp,
+            color = WebTextoGris,
+            letterSpacing = 0.5.sp
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Roberto",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = WebAmarillo
+        )
+      }
     }
 }
