@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Despacho · Base 50</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0d0d10;color:#eee;margin:0;padding:16px}
+  h1{color:#f5b400;font-size:20px} h2{font-size:15px;color:#aaa;margin-top:24px}
+  input,select,button{padding:8px;border-radius:6px;border:1px solid #333;background:#1a1a1f;color:#eee}
+  button{cursor:pointer;background:#f5b400;color:#000;border:0;font-weight:600}
+  button.sec{background:#2a2a30;color:#eee}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  td,th{padding:8px;border-bottom:1px solid #26262c;text-align:left}
+  #msg{margin:10px 0;color:#f5b400}
+  .box{background:#15151a;padding:12px;border-radius:8px;overflow-x:auto}
+</style>
+</head>
+<body>
+<h1>Despacho · Radio Taxi Base 50</h1>
+
+<div id="login" class="box">
+  <input id="correo" placeholder="Correo de administrador">
+  <input id="pass" type="password" placeholder="Contraseña">
+  <button onclick="entrar()">Entrar</button>
+</div>
+
+<div id="msg"></div>
+
+<div id="panel" style="display:none">
+  <button class="sec" onclick="cargar()">Actualizar</button>
+  <h2>Servicios pendientes</h2>
+  <div class="box"><table id="tPend"></table></div>
+  <h2>Conductores</h2>
+  <div class="box"><table id="tCond"></table></div>
+</div>
+
+<script>
+let token = '';
+let datos = { pendientes: [], conductores: [] };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const aviso = t => document.getElementById('msg').textContent = t;
+
+async function api(url, metodo = 'GET', body) {
+  const r = await fetch(url, {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.mensaje || j.message || ('Error ' + r.status));
+  return j;
+}
+
+async function entrar() {
+  try {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ correo: correo.value.trim(), password: pass.value })
+    });
+    const j = await r.json();
+    if (!r.ok || !j.token) throw new Error(j.mensaje || 'Credenciales inválidas');
+    token = j.token;
+    login.style.display = 'none';
+    panel.style.display = 'block';
+    aviso('');
+    cargar();
+  } catch (e) { aviso(e.message); }
+}
+
+async function cargar() {
+  try {
+    datos = await api('/api/admin/panel');
+    const disp = datos.conductores.filter(c => c.Estado === 'Disponible');
+    const opciones = disp.map(c =>
+      `<option value="${c.IdConductor}">${esc(c.NumeroUnidad)} · ${esc(c.Nombre)}${c.Fila ? ' (fila ' + c.Fila + ')' : ''}</option>`).join('');
+
+    tPend.innerHTML = '<tr><th>Hora</th><th>Cliente</th><th>Dirección</th><th>Asignar a</th><th></th></tr>' +
+      (datos.pendientes.length ? datos.pendientes.map(s => `
+        <tr><td>${new Date(s.FechaCreacion).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}</td>
+        <td>${esc(s.Cliente)}<br><small>${esc(s.TelefonoContacto)}</small></td>
+        <td>${esc(s.Direccion)}<br><small>${esc(s.Referencia)}</small></td>
+        <td><select id="sel${s.IdServicio}">${opciones || '<option value="">Sin disponibles</option>'}</select></td>
+        <td><button onclick="asignar(${s.IdServicio})">Asignar</button>
+            <button class="sec" onclick="cancelar(${s.IdServicio})">Cancelar</button></td></tr>`).join('')
+        : '<tr><td colspan="5">No hay servicios pendientes.</td></tr>');
+
+    tCond.innerHTML = '<tr><th>Unidad</th><th>Conductor</th><th>Estado</th><th>Fila</th><th></th></tr>' +
+      datos.conductores.map(c => `
+        <tr><td>${esc(c.NumeroUnidad)}</td><td>${esc(c.Nombre)}</td><td>${esc(c.Estado)}</td>
+        <td>${c.Fila ?? '–'}</td>
+        <td>${['Ausente','Averiado'].includes(c.Estado)
+          ? `<button class="sec" onclick="disponible(${c.IdConductor})">Poner disponible</button>` : ''}</td></tr>`).join('');
+  } catch (e) { aviso(e.message); }
+}
+
+async function asignar(id) {
+  const idConductor = document.getElementById('sel' + id).value;
+  if (!idConductor) return aviso('No hay conductores disponibles.');
+  try { aviso((await api('/api/admin/asignar', 'POST', { idServicio: id, idConductor })).mensaje); }
+  catch (e) { aviso(e.message); }
+  cargar();
+}
+async function cancelar(id) {
+  if (!confirm('¿Cancelar este servicio?')) return;
+  try { aviso((await api('/api/admin/cancelar', 'POST', { idServicio: id })).mensaje); }
+  catch (e) { aviso(e.message); }
+  cargar();
+}
+async function disponible(id) {
+  try { await api('/api/admin/disponible', 'POST', { idConductor: id }); } catch (e) { aviso(e.message); }
+  cargar();
+}
+</script>
+</body>
+</html>
