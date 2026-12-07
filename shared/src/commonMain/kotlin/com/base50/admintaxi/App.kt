@@ -9,17 +9,19 @@ import com.base50.admintaxi.network.TaxiApiService
 import com.base50.admintaxi.ui.ChoferHomeScreen
 import com.base50.admintaxi.ui.ClienteHomeScreen
 import com.base50.admintaxi.ui.LoginScreen
+import com.base50.admintaxi.ui.RegistroScreen
 import com.base50.admintaxi.ui.theme.Base50Theme
 
 @Composable
 fun App() {
     val api = remember { TaxiApiService() }
     var sesion by remember { mutableStateOf<LoginResponse?>(null) }
+    var mostrarRegistro by remember { mutableStateOf(false) }
 
     Base50Theme {
         Surface(modifier = Modifier.fillMaxSize()) {
-            when (sesion?.rol) {
-                "chofer" -> ChoferHomeScreen(
+            when (sesion?.rol?.lowercase()) {
+                "chofer", "conductor" -> ChoferHomeScreen(
                     token = sesion!!.token,
                     nombreChofer = sesion!!.nombre,
                     api = api,
@@ -31,7 +33,24 @@ fun App() {
                     api = api,
                     onLogout = { sesion = null }
                 )
-                else -> LoginScreen(api = api, onLoginSuccess = { sesion = it })
+                else -> {
+                    if (mostrarRegistro) {
+                        RegistroScreen(
+                            api = api,
+                            onRegistroExitoso = {
+                                sesion = it
+                                mostrarRegistro = false
+                            },
+                            onVolverALogin = { mostrarRegistro = false }
+                        )
+                    } else {
+                        LoginScreen(
+                            api = api,
+                            onLoginSuccess = { sesion = it },
+                            onNavigateToRegistro = { mostrarRegistro = true }
+                        )
+                    }
+                }
             }
         }
     }

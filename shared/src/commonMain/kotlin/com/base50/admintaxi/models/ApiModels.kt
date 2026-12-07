@@ -62,3 +62,17 @@ data class NotificacionSistema(
     val detalle: String,
     val hora: String
 )
+
+@Serializable
+data class RegistroRequest(
+    val rol: String,
+    val nombreUsuario: String,
+    val correo: String,
+    val password: String,
+    val telefono: String = "",
+    val numeroLicencia: String? = null,
+    val numeroEconomico: String? = null,
+    val placas: String? = null,
+    val modeloVehiculo: String? = null,
+    val direccionHabitual: String? = null
+)

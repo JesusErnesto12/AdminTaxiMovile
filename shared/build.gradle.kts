@@ -21,7 +21,7 @@ kotlin {
     }
     jvm()
     // Web con WebAssembly (.wasm): genera composeApp.js + composeApp.wasm
-    @OptIn(ExperimentalWasmDsl::class)
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs {
         browser {
             commonWebpackConfig {
@@ -75,7 +75,6 @@ kotlin {
         }
         wasmJsMain.dependencies {
             implementation("io.ktor:ktor-client-js:${libs.versions.ktor.get()}")
-            implementation("org.jetbrains.kotlinx:kotlinx-browser:0.3")
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
