@@ -137,8 +137,8 @@ const registro = async (req, res) => {
         .input('telefono', sql.NVarChar(20), telefono || '')
         .input('direccion', sql.NVarChar(255), direccionHabitual || '')
         .query(`
-          INSERT INTO dbo.Clientes (IdUsuario, Telefono, DireccionHabitual)
-          VALUES (@idUsuario, @telefono, @direccion)
+         INSERT INTO dbo.Clientes (IdUsuario, Nombre, Telefono, Direccion, EsFrecuente, FechaAlta)
+         VALUES (@idUsuario, @nombre, @telefono, @direccion, 0, SYSDATETIME())
         `);
     }
 
