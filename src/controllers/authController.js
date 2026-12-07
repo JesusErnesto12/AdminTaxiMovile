@@ -42,16 +42,21 @@ const login = async (req, res) => {
       { expiresIn: '8h' }
     );
 
-    return res.json({
-      message: 'Login exitoso',
-      token,
-      usuario: {
-        id: usuario.IdUsuario,
-        nombre: usuario.NombreUsuario,
-        correo: usuario.Correo,
-        rol: rolDB,
-      },
-    });
+return res.json({
+  message: 'Login exitoso',
+  mensaje: 'Login exitoso',
+  token,
+  id: usuario.IdUsuario,
+  nombre: usuario.NombreUsuario,
+  correo: usuario.Correo,
+  rol: rolDB,
+  usuario: {
+    id: usuario.IdUsuario,
+    nombre: usuario.NombreUsuario,
+    correo: usuario.Correo,
+    rol: rolDB,
+  },
+}); 
   } catch (error) {
     console.error('Error en login:', error);
     return res.status(500).json({ message: 'Error interno del servidor', mensaje: 'Error interno del servidor' });
@@ -157,16 +162,21 @@ const registro = async (req, res) => {
       { expiresIn: '8h' }
     );
 
-    return res.status(201).json({
-      message: `Cuenta de ${rolNormalizado} creada exitosamente`,
-      token,
-      usuario: {
-        id: nuevoIdUsuario,
-        nombre: nombreUsuario.trim(),
-        correo: correo.trim(),
-        rol: rolNormalizado,
-      },
-    });
+return res.status(201).json({
+  message: `Cuenta de ${rolNormalizado} creada exitosamente`,
+  mensaje: `Cuenta de ${rolNormalizado} creada exitosamente`,
+  token,
+  id: nuevoIdUsuario,
+  nombre: nombreUsuario.trim(),
+  correo: correo.trim(),
+  rol: rolNormalizado,
+  usuario: {
+    id: nuevoIdUsuario,
+    nombre: nombreUsuario.trim(),
+    correo: correo.trim(),
+    rol: rolNormalizado,
+  },
+});
   } catch (error) {
     try { if (transaction) await transaction.rollback(); } catch (_) {}
     console.error('Error en registro:', error);
