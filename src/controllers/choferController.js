@@ -1,4 +1,5 @@
 const { sql, getPool } = require('../config/db');
+const { ponerEnFila, despachar } = require('../services/despacho');
 
 const idUsuarioDe = (req) =>
   req.usuario?.id ?? req.usuario?.IdUsuario ?? req.usuario?.idUsuario;
@@ -32,15 +33,28 @@ async function buscarConductor(pool, idUsuario) {
 exports.obtenerRolSalida = async (req, res) => {
   try {
     const pool = await getPool();
-    const cond = await buscarConductor(pool, idUsuarioDe(req));
+    let cond = await buscarConductor(pool, idUsuarioDe(req));
     if (!cond) return res.status(404).json({ mensaje: 'Unidad no asignada al conductor.' });
+
+    // Disponible + app abierta = llegó a la base
+    if (cond.Estado === 'Disponible') {
+      try {
+        await ponerEnFila(pool, cond.IdConductor);
+        await despachar(pool); // por si había servicios esperando
+      } catch (e) {
+        console.error('Fila/despacho:', e.message);
+      }
+      cond = await buscarConductor(pool, idUsuarioDe(req)); // el estado pudo cambiar
+    }
 
     const r = await pool.request()
       .input('idConductor', sql.Int, cond.IdConductor)
       .query(
         `SELECT TOP 1
            a.NumeroUnidad AS numero_economico,
-           rs.Posicion    AS posicion_rol
+           (SELECT COUNT(*) FROM RolSalida r2
+             WHERE r2.IdTurno = rs.IdTurno AND r2.HoraSalida IS NULL
+               AND r2.Posicion <= rs.Posicion) AS posicion_rol
          FROM Conductores c
          LEFT JOIN Automoviles a ON a.IdAutomovil = c.IdAutomovil
          LEFT JOIN RolSalida rs ON rs.IdConductor = c.IdConductor
@@ -53,7 +67,7 @@ exports.obtenerRolSalida = async (req, res) => {
     const fila = r.recordset[0] || {};
     res.json({
       numero_economico: fila.numero_economico ?? null,
-      posicion_rol: fila.posicion_rol ?? null,
+      posicion_rol: fila.posicion_rol || null,
       estado: estadoApp(cond.Estado),
     });
   } catch (error) {
@@ -159,6 +173,9 @@ exports.reportarIncidencia = async (req, res) => {
         .input('idConductor', sql.Int, cond.IdConductor)
         .input('estado', sql.NVarChar, nuevoEstadoConductor)
         .query('UPDATE Conductores SET Estado = @estado WHERE IdConductor = @idConductor');
+              await pool.request()
+        .input('idConductor', sql.Int, cond.IdConductor)
+        .query('UPDATE RolSalida SET HoraSalida = GETDATE() WHERE IdConductor = @idConductor AND HoraSalida IS NULL');
     }
 
     res.json({ mensaje: 'Incidencia registrada correctamente' });
@@ -225,7 +242,9 @@ exports.actualizarUbicacion = async (req, res) => {
 
 exports.guardarPushToken = async (req, res) => {
   const token = req.body.fcm_token ?? req.body.token;
+  //if (!token) return res.status(400).json({ mensaje: 'Token requerido.' });
   if (!token) return res.status(400).json({ mensaje: 'Token requerido.' });
+
 
   try {
     const pool = await getPool();

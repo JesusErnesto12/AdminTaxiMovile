@@ -1,4 +1,5 @@
 const { sql, getPool } = require('../config/db');
+const { despachar } = require('../services/despacho');
 
 const idUsuarioDe = (req) =>
   req.usuario?.id ?? req.usuario?.IdUsuario ?? req.usuario?.idUsuario;
@@ -60,9 +61,20 @@ exports.solicitarTaxi = async (req, res) => {
            (@idTurno, @idCliente, 'AppCliente', @direccion, @referencia, @telefono, 'Pendiente', GETDATE())`
       );
 
+    const idServicio = result.recordset[0].IdServicio;
+
+    let asignado = null;
+    try {
+      asignado = await despachar(pool);
+    } catch (e) {
+      console.error('Despacho:', e.message); // la solicitud ya quedó guardada
+    }
+
     res.status(201).json({
-      id: result.recordset[0].IdServicio,
-      mensaje: 'Solicitud enviada a la base. Esperando asignación de unidad.',
+      id: idServicio,
+      mensaje: asignado
+        ? 'Unidad asignada. Tu taxi va en camino.'
+        : 'Solicitud enviada a la base. Esperando asignación de unidad.',
     });
   } catch (error) {
     res.status(500).json({ mensaje: 'Error al solicitar taxi', detalle: error.message });
