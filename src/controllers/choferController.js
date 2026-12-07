@@ -1,13 +1,61 @@
-const db = require('../config/db');
+const { sql, getPool } = require('../config/db');
+
+const idUsuarioDe = (req) =>
+  req.usuario?.id ?? req.usuario?.IdUsuario ?? req.usuario?.idUsuario;
+
+const estadoApp = (e) => {
+  const mapa = {
+    Pendiente: 'pendiente',
+    Asignado: 'asignado',
+    EnCamino: 'en_camino',
+    Completado: 'completado',
+    Cancelado: 'cancelado',
+    Reasignado: 'reasignado',
+    Disponible: 'disponible',
+    EnServicio: 'en_servicio',
+    Ausente: 'ausente',
+    Averiado: 'averiado',
+  };
+  return mapa[e] || e;
+};
+
+async function buscarConductor(pool, idUsuario) {
+  const r = await pool.request()
+    .input('idUsuario', sql.Int, idUsuario)
+    .query(
+      `SELECT TOP 1 IdConductor, IdAutomovil, Estado
+       FROM Conductores WHERE IdUsuario = @idUsuario AND Activo = 1`
+    );
+  return r.recordset[0] || null;
+}
 
 exports.obtenerRolSalida = async (req, res) => {
   try {
-    const [rows] = await db.query(
-      'SELECT numero_economico, posicion_rol, estado FROM unidades WHERE chofer_id = ?',
-      [req.usuario.id]
-    );
-    if (rows.length === 0) return res.status(404).json({ mensaje: 'Unidad no asignada al conductor.' });
-    res.json(rows[0]);
+    const pool = await getPool();
+    const cond = await buscarConductor(pool, idUsuarioDe(req));
+    if (!cond) return res.status(404).json({ mensaje: 'Unidad no asignada al conductor.' });
+
+    const r = await pool.request()
+      .input('idConductor', sql.Int, cond.IdConductor)
+      .query(
+        `SELECT TOP 1
+           a.NumeroUnidad AS numero_economico,
+           rs.Posicion    AS posicion_rol
+         FROM Conductores c
+         LEFT JOIN Automoviles a ON a.IdAutomovil = c.IdAutomovil
+         LEFT JOIN RolSalida rs ON rs.IdConductor = c.IdConductor
+              AND rs.HoraSalida IS NULL
+              AND rs.IdTurno IN (SELECT IdTurno FROM Turnos WHERE FechaCierre IS NULL)
+         WHERE c.IdConductor = @idConductor
+         ORDER BY rs.HoraLlegada DESC`
+      );
+
+    const fila = r.recordset[0] || {};
+    res.json({
+      numero_economico: fila.numero_economico ?? null,
+      posicion_rol: fila.posicion_rol ?? null,
+      estado: estadoApp(cond.Estado),
+    });
   } catch (error) {
     res.status(500).json({ mensaje: 'Error al consultar el rol', detalle: error.message });
   }
@@ -15,14 +63,28 @@ exports.obtenerRolSalida = async (req, res) => {
 
 exports.obtenerServicioActivo = async (req, res) => {
   try {
-    const [rows] = await db.query(
-      `SELECT id, direccion, referencia, telefono_cliente, estado, fecha_hora 
-       FROM servicios 
-       WHERE chofer_id = ? AND estado IN ('asignado', 'en_camino') 
-       ORDER BY fecha_hora DESC LIMIT 1`,
-      [req.usuario.id]
-    );
-    res.json(rows[0] || null);
+    const pool = await getPool();
+    const cond = await buscarConductor(pool, idUsuarioDe(req));
+    if (!cond) return res.json(null);
+
+    const r = await pool.request()
+      .input('idConductor', sql.Int, cond.IdConductor)
+      .query(
+        `SELECT TOP 1
+           IdServicio       AS id,
+           Direccion        AS direccion,
+           Referencia       AS referencia,
+           TelefonoContacto AS telefono_cliente,
+           Estado           AS estado,
+           FechaCreacion    AS fecha_hora
+         FROM Servicios
+         WHERE IdConductor = @idConductor AND Estado IN ('Asignado', 'EnCamino')
+         ORDER BY FechaCreacion DESC`
+      );
+
+    const fila = r.recordset[0];
+    if (!fila) return res.json(null);
+    res.json({ ...fila, estado: estadoApp(fila.estado) });
   } catch (error) {
     res.status(500).json({ mensaje: 'Error al consultar servicio', detalle: error.message });
   }
@@ -32,22 +94,34 @@ exports.actualizarEstadoServicio = async (req, res) => {
   const { id } = req.params;
   const { estado } = req.body;
 
-  if (!['en_camino', 'completado'].includes(estado)) {
-    return res.status(400).json({ mensaje: 'Estado no válido' });
-  }
+  const mapa = { en_camino: 'EnCamino', completado: 'Completado' };
+  const nuevoEstado = mapa[estado];
+  if (!nuevoEstado) return res.status(400).json({ mensaje: 'Estado no válido' });
 
   try {
-    const [result] = await db.query(
-      'UPDATE servicios SET estado = ? WHERE id = ? AND chofer_id = ?',
-      [estado, id, req.usuario.id]
-    );
+    const pool = await getPool();
+    const cond = await buscarConductor(pool, idUsuarioDe(req));
+    if (!cond) return res.status(404).json({ mensaje: 'Conductor no encontrado.' });
 
-    if (result.affectedRows === 0) {
+    const r = await pool.request()
+      .input('id', sql.Int, parseInt(id, 10))
+      .input('idConductor', sql.Int, cond.IdConductor)
+      .input('estado', sql.NVarChar, nuevoEstado)
+      .query(
+        `UPDATE Servicios
+         SET Estado = @estado,
+             FechaCompletado = CASE WHEN @estado = 'Completado' THEN GETDATE() ELSE FechaCompletado END
+         WHERE IdServicio = @id AND IdConductor = @idConductor`
+      );
+
+    if (r.rowsAffected[0] === 0) {
       return res.status(404).json({ mensaje: 'Servicio no encontrado o fue reasignado/cancelado.' });
     }
 
-    if (estado === 'completado') {
-      await db.query('UPDATE unidades SET estado = "disponible" WHERE chofer_id = ?', [req.usuario.id]);
+    if (nuevoEstado === 'Completado') {
+      await pool.request()
+        .input('idConductor', sql.Int, cond.IdConductor)
+        .query("UPDATE Conductores SET Estado = 'Disponible' WHERE IdConductor = @idConductor");
     }
 
     res.json({ mensaje: `Servicio marcado como ${estado}` });
@@ -58,12 +132,35 @@ exports.actualizarEstadoServicio = async (req, res) => {
 
 exports.reportarIncidencia = async (req, res) => {
   const { tipo, descripcion } = req.body;
+
+  // Tipos permitidos por el CHECK: Averia, Ausencia, Otro
+  const t = String(tipo || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const tipos = { averia: 'Averia', ausencia: 'Ausencia', otro: 'Otro' };
+  const tipoDb = tipos[t];
+  if (!tipoDb) return res.status(400).json({ mensaje: 'Tipo de incidencia no válido' });
+
   try {
-    await db.query(
-      'INSERT INTO incidencias (chofer_id, tipo, descripcion, fecha_hora) VALUES (?, ?, ?, NOW())',
-      [req.usuario.id, tipo, descripcion]
-    );
-    await db.query('UPDATE unidades SET estado = "ausente" WHERE chofer_id = ?', [req.usuario.id]);
+    const pool = await getPool();
+    const cond = await buscarConductor(pool, idUsuarioDe(req));
+    if (!cond) return res.status(404).json({ mensaje: 'Conductor no encontrado.' });
+
+    await pool.request()
+      .input('idConductor', sql.Int, cond.IdConductor)
+      .input('tipo', sql.NVarChar, tipoDb)
+      .input('descripcion', sql.NVarChar, descripcion || null)
+      .query(
+        `INSERT INTO Incidencias (IdConductor, Tipo, Descripcion, Fecha, Atendida)
+         VALUES (@idConductor, @tipo, @descripcion, GETDATE(), 0)`
+      );
+
+    const nuevoEstadoConductor = { Averia: 'Averiado', Ausencia: 'Ausente' }[tipoDb];
+    if (nuevoEstadoConductor) {
+      await pool.request()
+        .input('idConductor', sql.Int, cond.IdConductor)
+        .input('estado', sql.NVarChar, nuevoEstadoConductor)
+        .query('UPDATE Conductores SET Estado = @estado WHERE IdConductor = @idConductor');
+    }
+
     res.json({ mensaje: 'Incidencia registrada correctamente' });
   } catch (error) {
     res.status(500).json({ mensaje: 'Error al registrar incidencia', detalle: error.message });
@@ -72,12 +169,25 @@ exports.reportarIncidencia = async (req, res) => {
 
 exports.obtenerHistorial = async (req, res) => {
   try {
-    const [rows] = await db.query(
-      `SELECT id, direccion, referencia, estado, fecha_hora 
-       FROM servicios WHERE chofer_id = ? ORDER BY fecha_hora DESC LIMIT 15`,
-      [req.usuario.id]
-    );
-    res.json(rows);
+    const pool = await getPool();
+    const cond = await buscarConductor(pool, idUsuarioDe(req));
+    if (!cond) return res.json([]);
+
+    const r = await pool.request()
+      .input('idConductor', sql.Int, cond.IdConductor)
+      .query(
+        `SELECT TOP 15
+           IdServicio    AS id,
+           Direccion     AS direccion,
+           Referencia    AS referencia,
+           Estado        AS estado,
+           FechaCreacion AS fecha_hora
+         FROM Servicios
+         WHERE IdConductor = @idConductor
+         ORDER BY FechaCreacion DESC`
+      );
+
+    res.json(r.recordset.map((f) => ({ ...f, estado: estadoApp(f.estado) })));
   } catch (error) {
     res.status(500).json({ mensaje: 'Error al obtener historial', detalle: error.message });
   }
