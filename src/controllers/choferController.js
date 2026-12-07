@@ -242,9 +242,7 @@ exports.actualizarUbicacion = async (req, res) => {
 
 exports.guardarPushToken = async (req, res) => {
   const token = req.body.fcm_token ?? req.body.token;
-  //if (!token) return res.status(400).json({ mensaje: 'Token requerido.' });
-  if (!token) return res.status(400).json({ mensaje: 'Token requerido.' });
-
+  if (!token) return res.json({ mensaje: 'Sin token, nada que guardar' });
 
   try {
     const pool = await getPool();
