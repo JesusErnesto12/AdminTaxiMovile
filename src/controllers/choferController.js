@@ -192,3 +192,50 @@ exports.obtenerHistorial = async (req, res) => {
     res.status(500).json({ mensaje: 'Error al obtener historial', detalle: error.message });
   }
 };
+exports.actualizarUbicacion = async (req, res) => {
+  const lat = parseFloat(req.body.lat ?? req.body.latitud);
+  const lng = parseFloat(req.body.lng ?? req.body.longitud);
+
+  if (Number.isNaN(lat) || Number.isNaN(lng)) {
+    return res.status(400).json({ mensaje: 'Latitud y longitud son obligatorias.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const cond = await buscarConductor(pool, idUsuarioDe(req));
+    if (!cond || !cond.IdAutomovil) {
+      return res.status(404).json({ mensaje: 'Conductor sin unidad asignada.' });
+    }
+
+    await pool.request()
+      .input('idAutomovil', sql.Int, cond.IdAutomovil)
+      .input('lat', sql.Float, lat)
+      .input('lng', sql.Float, lng)
+      .query(
+        `UPDATE Automoviles
+         SET Latitud = @lat, Longitud = @lng, UltimaUbicacion = GETDATE()
+         WHERE IdAutomovil = @idAutomovil`
+      );
+
+    res.json({ mensaje: 'Ubicación actualizada' });
+  } catch (error) {
+    res.status(500).json({ mensaje: 'Error al actualizar ubicación', detalle: error.message });
+  }
+};
+
+exports.guardarPushToken = async (req, res) => {
+  const token = req.body.fcm_token ?? req.body.token;
+  if (!token) return res.status(400).json({ mensaje: 'Token requerido.' });
+
+  try {
+    const pool = await getPool();
+    await pool.request()
+      .input('idUsuario', sql.Int, idUsuarioDe(req))
+      .input('token', sql.NVarChar, String(token))
+      .query('UPDATE Usuarios SET FcmToken = @token WHERE IdUsuario = @idUsuario');
+
+    res.json({ mensaje: 'Token registrado' });
+  } catch (error) {
+    res.status(500).json({ mensaje: 'Error al guardar token', detalle: error.message });
+  }
+};

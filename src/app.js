@@ -13,7 +13,7 @@ const app = express();
 app.use(
   cors({
     origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
@@ -45,24 +45,16 @@ app.post('/login', authCtrl.login);
 app.post('/api/auth/registro', authCtrl.registro);
 
 // 4. Rutas Chofer / Conductor
-app.post('/api/chofer/ubicacion', verificarToken, soloRol('Conductor', 'chofer'), async (req, res) => {
-  const lat = req.body.lat ?? req.body.latitud;
-  const lng = req.body.lng ?? req.body.longitud;
-  console.log(`GPS Chofer ${req.usuario.id}: ${lat}, ${lng}`);
-  res.json({ mensaje: 'Ubicación actualizada' });
-});
+const soloChofer = [verificarToken, soloRol('Conductor', 'chofer')];
 
-app.post('/api/chofer/incidencia', verificarToken, soloRol('Conductor', 'chofer'), async (req, res) => {
-  const { tipo, descripcion } = req.body;
-  console.log(`Incidencia Chofer ${req.usuario.id} [${tipo}]: ${descripcion}`);
-  res.json({ mensaje: 'Incidencia registrada' });
-});
-
-app.post('/api/chofer/push-token', verificarToken, soloRol('Conductor', 'chofer'), async (req, res) => {
-  const { fcm_token } = req.body;
-  console.log(`Token Push Chofer ${req.usuario.id}: ${fcm_token}`);
-  res.json({ mensaje: 'Token registrado' });
-});
+app.get('/api/chofer/rol-salida', ...soloChofer, choferCtrl.obtenerRolSalida);
+app.get('/api/chofer/servicio-activo', ...soloChofer, choferCtrl.obtenerServicioActivo);
+app.get('/api/chofer/historial', ...soloChofer, choferCtrl.obtenerHistorial);
+app.put('/api/chofer/servicio/:id/estado', ...soloChofer, choferCtrl.actualizarEstadoServicio);
+app.patch('/api/chofer/servicio/:id/estado', ...soloChofer, choferCtrl.actualizarEstadoServicio);
+app.post('/api/chofer/incidencia', ...soloChofer, choferCtrl.reportarIncidencia);
+app.post('/api/chofer/ubicacion', ...soloChofer, choferCtrl.actualizarUbicacion);
+app.post('/api/chofer/push-token', ...soloChofer, choferCtrl.guardarPushToken);
 
 // 5. Rutas Cliente
 app.post('/api/cliente/solicitar-taxi', verificarToken, soloRol('Cliente', 'cliente'), clienteCtrl.solicitarTaxi);
